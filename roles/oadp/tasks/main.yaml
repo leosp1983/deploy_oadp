@@ -1,0 +1,59 @@
+- name: Logando no azure
+  ansible.builtin.command: az login --service-principal -u "{{spu}}" -p "{{spp}}" --tenant "{{tenant}}"
+
+- name: Coletando a URL da API do ARO
+  ansible.builtin.shell: az aro show --subscription 00000000-0000-0000-0000-000000000002 \
+    --resource-group {{rgname}} --name {{clustername}} --query "apiserverProfile.url" -o tsv
+  register: api_aro
+
+- name: Logando no openshift via ansible
+  community.okd.openshift_auth:
+    host: "{{api_aro.stdout}}"
+    username: "{{username}}"
+    password: "{{password}}"
+    validate_certs: false
+  register: openshift_auth_results
+
+- name: Logando no openshift via shell
+  ansible.builtin.shell: |
+    oc login --token={{openshift_auth_results.openshift_auth.api_key}} \
+    --server="{{api_aro.stdout}}" --insecure-skip-tls-verify=true
+
+- name: Instalando OADP Operator
+  kubernetes.core.k8s:
+    host: "{{api_aro.stdout}}"
+    api_key: "{{openshift_auth_results.openshift_auth.api_key}}"
+    validate_certs: false
+    api_version: v1
+    template: "{{item}}"
+    state: present
+  loop:
+    - namespace.yaml
+    - OperatorGroup_oadp.yaml
+    - Operator_oadp.yaml
+  loop_control:
+    pause: 5
+
+- name: Aguardando o update do OADP Operator
+  ansible.builtin.pause:
+    minutes: 1
+
+- name: Alterando a estratégia de update para manual do OADP Operator
+  ansible.builtin.shell: |
+    oc patch subscription/redhat-oadp-operator --type=merge --patch='{"spec":{"installPlanApproval":"Manual"}}' -n openshift-adp
+
+- name: Configurando OADP
+  kubernetes.core.k8s:
+    host: "{{api_aro.stdout}}"
+    api_key: "{{openshift_auth_results.openshift_auth.api_key}}"
+    validate_certs: false
+    api_version: v1
+    template: "{{item}}"
+    namespace: openshift-adp
+    state: present
+  loop:
+    - dataprotectionazure.yaml
+    - cloud-credentials-azure.yaml
+    - change-storageclass.yaml
+  loop_control:
+    pause: 30

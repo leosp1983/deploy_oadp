@@ -1,0 +1,11 @@
+---
+- hosts: localhost
+  gather_facts: no
+  environment:
+    no_proxy: "example.local"
+
+  tasks:
+
+  - name: Instalando OADP Operator 
+    include_role:
+      name: oadp

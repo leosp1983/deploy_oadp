@@ -1,0 +1,40 @@
+apiVersion: oadp.openshift.io/v1alpha1
+kind: DataProtectionApplication
+metadata:
+  name: dataprotectionazure
+  namespace: openshift-adp
+spec:
+  backupLocations:
+    - velero:
+        config:
+          resourceGroup: rg-ocp-bkp-prd-bs2
+          storageAccount: stocpbkpprdbs2
+          subscriptionId: 00000000-0000-0000-0000-000000000002
+        credential:
+          key: cloud
+          name: cloud-credentials-azure
+        default: true
+        objectStorage:
+          bucket: velero-oadp-ocppr
+          prefix: oadp-ocppr
+        provider: azure
+  configuration:
+    restic:
+      enable: true
+      podConfig:
+        tolerations:
+          - operator: Exists
+      timeout: 8h
+    velero:
+      defaultPlugins:
+        - azure
+        - openshift
+        - csi
+      resourceTimeout: 8h
+  snapshotLocations:
+    - velero:
+        config:
+          incremental: 'true'
+          resourceGroup: rg-ocp-bkp-prd-bs2
+          subscriptionId: 00000000-0000-0000-0000-000000000002
+        provider: azure
